@@ -1,0 +1,23 @@
+[Unit]
+Description=kb-quarterly: Links der Amazon Wissensbasis pruefen, danach KI-Vorschlaege (nur Vorschlaege, nichts wird ueberschrieben)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=infinity
+WorkingDirectory=/opt/sqp-ingest
+EnvironmentFile=/opt/sqp-ingest/.env
+# Auf diesem Server liegt bewusst KEIN KI-Schluessel: das Modell wird ueber die Vercel-Route /api/kb/ai im Backend-Projekt erreicht (der Schluessel steht nur dort in Vercel).
+# Die Anfrage wird mit dem schon vorhandenen Datenbank-Dienstschluessel aus der .env signiert (HMAC, der Schluessel selbst wird nie gesendet); die Adresse ist kein Geheimnis.
+Environment=KB_AI_URL=https://ppc-callback.vercel.app/api/kb/ai
+# Obergrenze fuer KI-Vorschlaege pro Lauf (Kosten und Pruefaufwand begrenzen)
+Environment=KB_MAX_PROPOSALS=40
+Environment=NODE_OPTIONS=--max-old-space-size=500
+# ca. 750 Links, je ein Aufruf mit 1,5 s Pause = rund 25-30 Minuten, danach hoechstens 40 KI-Aufrufe
+ExecStart=/usr/bin/bash /opt/sqp-ingest/deploy/server-job.sh kb/quarterly 150 kb-quarterly.mjs
+MemoryMax=800M
+OOMPolicy=continue
+MemorySwapMax=0
+Nice=10
+CPUWeight=20

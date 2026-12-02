@@ -1,0 +1,9 @@
+[Unit]
+Description=Am 1. Januar, April, Juli und Oktober um 03:00 UTC (08:30 IST): Wissensbasis-Links pruefen und KI-Vorschlaege machen
+
+[Timer]
+OnCalendar=*-01,04,07,10-01 03:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

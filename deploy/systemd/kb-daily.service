@@ -1,0 +1,23 @@
+[Unit]
+Description=kb-daily: Sicherung der Amazon Wissensbasis, danach Vergleich der Mitarbeiterlisten (taeglich 17:00 UTC = 22:30 IST, vor dem Nachtlauf 18:00 UTC)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=3600
+WorkingDirectory=/opt/sqp-ingest
+EnvironmentFile=/opt/sqp-ingest/.env
+# Sicherungen liegen AUSSERHALB des Code-Ordners (ein git pull / Deploy beruehrt sie nie). StateDirectory legt /var/lib/sqp-kb an (Merkzettel des Staff-Checks).
+Environment=KB_BACKUP_DIR=/var/backups/sqp-kb
+Environment=KB_STATE_DIR=/var/lib/sqp-kb
+StateDirectory=sqp-kb
+Environment=NODE_OPTIONS=--max-old-space-size=300
+# "-": scheitert die Sicherung, laeuft der Listenvergleich trotzdem. Jeder Schritt meldet sich selbst nach server_job_runs (deploy/server-job.sh).
+ExecStart=-/usr/bin/bash /opt/sqp-ingest/deploy/server-job.sh kb/backup 15 kb-backup.mjs
+ExecStart=-/usr/bin/bash /opt/sqp-ingest/deploy/server-job.sh kb/staff-check 5 kb-staff-check.mjs
+MemoryMax=500M
+OOMPolicy=continue
+MemorySwapMax=0
+Nice=10
+CPUWeight=20

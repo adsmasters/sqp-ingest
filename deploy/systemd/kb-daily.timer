@@ -1,0 +1,9 @@
+[Unit]
+Description=Taeglich 17:00 UTC (22:30 IST): Wissensbasis sichern und Mitarbeiterlisten vergleichen
+
+[Timer]
+OnCalendar=*-*-* 17:00:00 UTC
+Persistent=false
+
+[Install]
+WantedBy=timers.target

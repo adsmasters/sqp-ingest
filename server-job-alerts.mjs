@@ -26,6 +26,12 @@ export const SERVER_JOBS = {
   // fristH 180 = 168 h (eine Woche) + 12 h Spielraum. Zeilen von VOR seit (Testlaeufe: Job 'refresh/refresh-test' u.a.) zaehlen nicht.
   'refresh/refresh':          { fristH: 180, graceH: 12, seit: '2026-11-30T03:00:00Z' },
   'refresh/asin-meta':        { fristH: 180, graceH: 12, seit: '2026-11-30T03:00:00Z' },
+  // Amazon Wissensbasis (2026-12-02; Betrieb siehe deploy/KB-JOBS.md): Sicherung + Mitarbeiterlisten-Vergleich laufen taeglich 17:00 UTC (kb-daily.timer),
+  // seit = erster geplanter Lauf (vorher gemachte Testlaeufe zaehlen nicht), graceH 12 (Meldung am naechsten Morgen 05:00 UTC), fristH 27 wie die Nachtjobs.
+  'kb/backup':                { fristH: 27, graceH: 12, seit: '2026-12-02T17:00:00Z' },
+  'kb/staff-check':           { fristH: 27, graceH: 12, seit: '2026-12-02T17:00:00Z' },
+  // Quartalslauf: 1. Jan/Apr/Jul/Oct 03:00 UTC (laengste Luecke 92 Tage); fristH 2304 = 96 Tage. seit = erster geplanter Lauf: vorher wird NICHTS gemeldet.
+  'kb/quarterly':             { fristH: 2304, graceH: 12, seit: '2027-01-01T03:00:00Z' },
 };
 
 const stamp = x => String(x).slice(0, 16) + 'Z';
