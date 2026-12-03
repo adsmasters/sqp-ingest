@@ -17,12 +17,27 @@ async function tokenFor(spid) {
   const t = await fetch('https://api.amazon.co.uk/auth/o2/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: rows[0].refresh_token, client_id: CID, client_secret: SEC }) });
   return (await t.json()).access_token || null;
 }
-async function api(at, path, opts = {}, tries = 8) {
+// `info` (optional) is filled with why the call gave up (api() returns null): last HTTP status / network error and the
+// short reply text of the last failed try. Diagnosis only (3 Dec 2026, eivolution "Create fehlgeschlagen"): it never
+// changes what api() returns or how often it retries. Only status codes and a short SP-API error text are kept, no tokens.
+async function api(at, path, opts = {}, tries = 8, info = {}) {
+  info.tries = 0; info.status = null; info.error = null; info.body = null;
   for (let i = 0; i < tries; i++) {
-    let r; try { r = await fetch(`${SPAPI}${path}`, { ...opts, headers: { 'x-amz-access-token': at, 'Content-Type': 'application/json', ...(opts.headers || {}) } }); } catch (e) { await sleep(8000); continue; }
-    if (r.status === 429) { await sleep(45000); continue; } // Sales&Traffic-Quota ist knapp
+    info.tries = i + 1;
+    let r; try { r = await fetch(`${SPAPI}${path}`, { ...opts, headers: { 'x-amz-access-token': at, 'Content-Type': 'application/json', ...(opts.headers || {}) } }); } catch (e) { info.status = null; info.error = String((e && e.message) || e).slice(0, 120); await sleep(8000); continue; }
+    if (r.status === 429) {
+      info.status = 429; info.error = null;
+      try { info.body = (await r.text()).replace(/\s+/g, ' ').slice(0, 160); } catch (e) { info.body = null; }
+      await sleep(45000); continue; // Sales&Traffic-Quota ist knapp
+    }
     return r;
   } return null;
+}
+// One short line for the log, e.g. "429 nach 8 Versuchen (QuotaExceeded ...)" or "Netzwerkfehler nach 8 Versuchen (fetch failed)".
+function whyGaveUp(info) {
+  const head = info.status ? `HTTP ${info.status}` : 'Netzwerkfehler';
+  const tail = info.status ? info.body : info.error;
+  return `${head} nach ${info.tries} Versuchen${tail ? ` (${tail})` : ''}`;
 }
 
 async function runClient(cl) {
@@ -31,13 +46,16 @@ async function runClient(cl) {
   const mkt = MKT_MAP[(cl.marketplace || 'DE').toUpperCase()] || MKT_MAP.DE;
   const end = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
   const start = new Date(Date.now() - (DAYS + 1) * 864e5).toISOString().slice(0, 10);
-  const c = await api(at, '/reports/2021-06-30/reports', { method: 'POST', body: JSON.stringify({ reportType: 'GET_SALES_AND_TRAFFIC_REPORT', marketplaceIds: [mkt], dataStartTime: start, dataEndTime: end, reportOptions: { asinGranularity: 'CHILD', dateGranularity: 'DAY' } }) });
-  if (!c) { console.log(`  ${cl.name}: Create fehlgeschlagen`); return; }
+  const createInfo = {};
+  const c = await api(at, '/reports/2021-06-30/reports', { method: 'POST', body: JSON.stringify({ reportType: 'GET_SALES_AND_TRAFFIC_REPORT', marketplaceIds: [mkt], dataStartTime: start, dataEndTime: end, reportOptions: { asinGranularity: 'CHILD', dateGranularity: 'DAY' } }) }, 8, createInfo);
+  if (!c) { console.log(`  ${cl.name}: Create fehlgeschlagen — ${whyGaveUp(createInfo)}`); return; }
   const cj = await c.json(); if (!cj.reportId) { console.log(`  ${cl.name}: ${JSON.stringify(cj).slice(0, 120)}`); return; }
   let docId = null;
   for (let i = 0; i < 60; i++) {
     await sleep(15000);
-    const g = await api(at, `/reports/2021-06-30/reports/${cj.reportId}`); if (!g) return;
+    const pollInfo = {};
+    const g = await api(at, `/reports/2021-06-30/reports/${cj.reportId}`, {}, 8, pollInfo);
+    if (!g) { console.log(`  ${cl.name}: Status-Abfrage fehlgeschlagen — ${whyGaveUp(pollInfo)}`); return; }
     const gj = await g.json();
     if (gj.processingStatus === 'DONE') { docId = gj.reportDocumentId; break; }
     if (['FATAL', 'CANCELLED'].includes(gj.processingStatus)) { console.log(`  ${cl.name}: ${gj.processingStatus}`); return; }
